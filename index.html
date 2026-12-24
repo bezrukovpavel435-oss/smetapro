@@ -14,16 +14,15 @@
     .muted { color: #9a9aa0; font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
     th, td { border-bottom: 1px solid #333; padding: 8px 4px; text-align: left; }
-    @media print { .no-print { display: none; } body { background: #fff; color: #000; } }
   </style>
 </head>
 <body>
-  <div class="card no-print">
+  <div class="card">
     <h2>СметаПро</h2>
     <input id="client" placeholder="Клиент / объект" />
-    <input id="work" placeholder="Работа (например, Штукатурка)" value="Штукатурка стен по маякам" />
-    <input id="qty" type="number" placeholder="Кол-во" value="18" />
-    <input id="price" type="number" placeholder="Цена за ед., ₽" value="650" />
+    <input id="work" value="Штукатурка стен по маякам" />
+    <input id="qty" type="number" value="18" />
+    <input id="price" type="number" value="650" />
     <button id="btnExport" type="button">Экспорт / PDF</button>
     <div id="status" class="muted">Готово к проверке.</div>
   </div>
@@ -50,19 +49,40 @@
     tg?.expand();
 
     const statusEl = document.getElementById("status");
-    const fields = ["client", "work", "qty", "price"].map(id => document.getElementById(id));
+    const ids = ["client", "work", "qty", "price"];
 
-    function render() {
-      const [client, work, qty, price] = fields.map(el => el.value);
-      const total = (Number(qty) || 0) * (Number(price) || 0);
-      document.getElementById("docClient").textContent = "Клиент: " + (client || "Не указан");
-      document.getElementById("docWork").textContent = work || "Работа";
-      document.getElementById("docQty").textContent = qty || "0";
-      document.getElementById("docPrice").textContent = (Number(price) || 0) + " ₽";
+    function renderDoc() {
+      const client = document.getElementById("client").value || "Не указан";
+      const work = document.getElementById("work").value || "Работа";
+      const qty = Number(document.getElementById("qty").value) || 0;
+      const price = Number(document.getElementById("price").value) || 0;
+      const total = qty * price;
+
+      document.getElementById("docClient").textContent = "Клиент: " + client;
+      document.getElementById("docWork").textContent = work;
+      document.getElementById("docQty").textContent = String(qty);
+      document.getElementById("docPrice").textContent = price + " ₽";
       document.getElementById("docSum").textContent = total.toLocaleString("ru-RU") + " ₽";
+      return { client, work, qty, price, total };
     }
-    fields.forEach(el => el.addEventListener("input", render));
-    render();
+
+    ids.forEach(id => document.getElementById(id).addEventListener("input", renderDoc));
+    renderDoc();
+
+    function downloadPrintableEstimate() {
+      const d = renderDoc();
+      const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Смета</title><style>body{font-family:system-ui,sans-serif;padding:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:8px;text-align:left}</style></head><body><h2>СметаПро</h2><p>Клиент: ${d.client}</p><table><tr><th>Работа</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr><tr><td>${d.work}</td><td>${d.qty}</td><td>${d.price} ₽</td><td>${d.total.toLocaleString("ru-RU")} ₽</td></tr></table><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "smeta.html";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      statusEl.textContent = "Файл smeta.html скачан — открой его и сохрани в PDF.";
+    }
 
     document.getElementById("btnExport").addEventListener("click", async () => {
       statusEl.textContent = "Проверяю лимит...";
@@ -77,12 +97,8 @@
         if (res.status === 402 && data.invoice_link && tg?.openInvoice) {
           statusEl.textContent = "Открываю оплату Stars...";
           tg.openInvoice(data.invoice_link, (status) => {
-            if (status === "paid") {
-              statusEl.textContent = "Оплата прошла, открываю PDF...";
-              window.print();
-            } else {
-              statusEl.textContent = "Оплата не завершена: " + status;
-            }
+            if (status === "paid") downloadPrintableEstimate();
+            else statusEl.textContent = "Оплата не завершена: " + status;
           });
           return;
         }
@@ -90,8 +106,7 @@
           statusEl.textContent = "Ошибка сервера (" + res.status + "): " + (data.error || "нет ответа");
           return;
         }
-        statusEl.textContent = "Лимит ок, открываю PDF...";
-        window.print();
+        downloadPrintableEstimate();
       } catch (err) {
         statusEl.textContent = "Ошибка сети: " + err.message;
       }
