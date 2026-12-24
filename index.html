@@ -2812,5 +2812,32 @@
       updateSaveBadge(storageAvailable);
     })();
   </script>
+  <script>
+const API = "https://smetapro-api.bezrukovpavel435.workers.dev";
+const tg = window.Telegram?.WebApp;
+tg?.ready();
+
+async function payOrExport() {
+  const initData = tg?.initData || "";
+  const res = await fetch(`${API}/api/consume-export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ initData })
+  });
+  const data = await res.json().catch(() => ({}));
+
+  if (res.status === 402 && data.invoice_link && tg?.openInvoice) {
+    tg.openInvoice(data.invoice_link, (status) => {
+      if (status === "paid") window.print();
+    });
+    return;
+  }
+  if (!res.ok) {
+    alert(data.error || "Ошибка сервера");
+    return;
+  }
+  window.print();
+}
+</script>
 </body>
 </html>
